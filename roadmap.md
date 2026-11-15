@@ -29,3 +29,11 @@
 
 - [x] Overleveringsherding: ny sikker goal-club-trigger, atomisk 12+10 standings-RPC, begge divisjoner, målrettede tester, live deploy og én force Sports-kjøring med GitHub-verifisering.
 - [x] Automatisk sesongdiscovery fra lag 311/6458 (GitHub, daglig etter nyttår), manuell turnerings-ID som fallback; år-filter på /kamper og /tabell; B-laget 2026 satt til nedrykk.
+- [x] Nyhetsbrev: sosiale medier-lenker nederst + sesonghilsen i rolige måneder + kl. 10 Oslo-tid (deployet, GitHub 98167583)
+
+
+## Åpent (2026-11-15)
+- [x] Besøksoversikt med egen telling (mennesker vs roboter)
+- [x] Ekstra lag fra admin (kamper, manuell tabell, spillerstall)
+- [ ] Besøkstall over tid: dag/uke-graf med 7/30/90/alt-spor i admin-oversikten
+- [ ] Nyhetsbrev: personlige bakgrunnsbilder fra klubbens egne fotballbilder (hjemmeside/Instagram) eller videoer, med blå vegg/panel bak teksten

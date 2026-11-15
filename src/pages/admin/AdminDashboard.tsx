@@ -5,15 +5,40 @@ import { useSiteVideos } from '@/hooks/useSiteVideos';
 
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { buildVisitSeries, busiestVisitPoint } from '@/lib/visitSeries';
 import { FileText, Video, Mail, Download, FileEdit, Users, Zap, BookOpen, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { downloadManual } from '@/lib/generateManual';
 import fagerborgLogo from '@/assets/fagerborg-logo.png';
 
+const VISIT_RANGES = [
+  { key: '7', label: '7 dager', days: 7, bucket: 'day' },
+  { key: '30', label: '30 dager', days: 30, bucket: 'day' },
+  { key: '90', label: '90 dager', days: 90, bucket: 'day' },
+  { key: 'all', label: 'Alt sammen', days: null, bucket: 'week' },
+] as const;
+
+type VisitRangeKey = (typeof VISIT_RANGES)[number]['key'];
+
+const visitSince = (days: number | null) =>
+  days === null ? undefined : new Date(Date.now() - days * 86_400_000).toISOString();
+
 const AdminDashboard = () => {
   const { data: news } = useAdminNews();
   const { data: videos } = useSiteVideos(true);
+  const [visitRange, setVisitRange] = useState<VisitRangeKey>('30');
+  const activeVisitRange = VISIT_RANGES.find(r => r.key === visitRange) ?? VISIT_RANGES[1];
 
   const { data: newsletterStats } = useQuery({
     queryKey: ['dashboard-newsletter-stats'],
@@ -27,6 +52,31 @@ const AdminDashboard = () => {
       return { sent: sent.length, drafts: drafts.length, totalRecipients: sent.reduce((sum, n) => sum + (n.sent_count || 0), 0) };
     },
   });
+
+  const { data: visitTotals } = useQuery({
+    queryKey: ['dashboard-visit-totals', visitRange],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('page_visit_totals', {
+        p_since: visitSince(activeVisitRange.days),
+      });
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+
+  const { data: visitSeries } = useQuery({
+    queryKey: ['dashboard-visit-series', visitRange],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('page_visit_stats', {
+        p_since: visitSince(activeVisitRange.days),
+        p_bucket: activeVisitRange.bucket,
+      });
+      if (error) throw error;
+      return buildVisitSeries(data ?? [], activeVisitRange.bucket);
+    },
+  });
+
+  const busiestVisit = busiestVisitPoint(visitSeries ?? []);
 
   const stats = [
     { 
@@ -69,6 +119,88 @@ const AdminDashboard = () => {
           <h1 className="text-3xl font-bold">Oversikt</h1>
           <p className="text-muted-foreground">Velkommen til administrasjonspanelet</p>
         </div>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle className="text-lg">Besøk på nettsiden</CardTitle>
+                <CardDescription>
+                  {activeVisitRange.days === null ? 'Hele perioden' : `Siste ${activeVisitRange.label.toLowerCase()}`}. Telles fra 15. november 2026.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {VISIT_RANGES.map(r => (
+                  <Button
+                    key={r.key}
+                    size="sm"
+                    variant={r.key === visitRange ? 'default' : 'outline'}
+                    onClick={() => setVisitRange(r.key)}
+                  >
+                    {r.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <div className="text-3xl font-bold">{visitTotals?.visitors ?? '–'}</div>
+                <p className="text-xs text-muted-foreground">besøkende · {visitTotals?.views ?? 0} sidevisninger</p>
+              </div>
+              <div>
+                <div className="text-3xl font-bold">{busiestVisit ? busiestVisit.visitors : '–'}</div>
+                <p className="text-xs text-muted-foreground">
+                  høyest besøk {busiestVisit ? busiestVisit.longLabel.toLowerCase() : 'i denne perioden'}
+                </p>
+              </div>
+              <div>
+                <div className="text-3xl font-bold text-muted-foreground">{visitTotals?.bot_views ?? '–'}</div>
+                <p className="text-xs text-muted-foreground">sidevisninger fra roboter (søkemotorer o.l.), holdt utenfor</p>
+              </div>
+            </div>
+
+            {(visitSeries?.length ?? 0) > 0 ? (
+              <div className="h-[240px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={visitSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                      tickLine={false}
+                      axisLine={{ stroke: 'hsl(var(--border))' }}
+                      interval="preserveStartEnd"
+                      minTickGap={18}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                      tickLine={false}
+                      axisLine={false}
+                      width={36}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'hsl(var(--muted))', opacity: 0.4 }}
+                      labelFormatter={(_label, payload) => payload?.[0]?.payload?.longLabel ?? ''}
+                      contentStyle={{
+                        background: 'hsl(var(--card))',
+                        border: '1px solid hsl(var(--border))',
+                        borderRadius: 8,
+                        fontSize: 12,
+                      }}
+                    />
+                    <Bar dataKey="visitors" name="Besøkende" fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} maxBarSize={26} />
+                    <Bar dataKey="views" name="Sidevisninger" fill="hsl(var(--muted-foreground))" fillOpacity={0.35} radius={[3, 3, 0, 0]} maxBarSize={26} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Ingen besøk er registrert i denne perioden ennå.</p>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {stats.map(({ label, count, published, icon: Icon, path, color }) => (

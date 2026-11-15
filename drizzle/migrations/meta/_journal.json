@@ -155,6 +155,34 @@
       "when": 1792694541326,
       "tag": "0021_sports_season_config_source",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794752826840,
+      "tag": "0022_newsletter_opted_out_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794752866035,
+      "tag": "0023_news_featured_max_three",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794753440779,
+      "tag": "0024_extra_teams_and_page_visits",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794754219310,
+      "tag": "0026_page_visit_stats",
+      "breakpoints": true
     }
   ]
 }

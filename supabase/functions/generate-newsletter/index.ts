@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { osloWallTimeToIso } from '../_shared/osloWallTime.mjs';
 import { readSportsSeason } from '../_shared/sportsSeason.ts';
+import { wrapNewsletter } from '../_shared/newsletterShell.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -84,7 +85,7 @@ serve(async (req) => {
     const since = thirtyDaysAgo.toISOString();
 
     // Fetch data
-    const [newsRes, matchesRes, prevMatchesRes, videosRes, upcomingMatchesRes, standingsRes] = await Promise.all([
+    const [newsRes, matchesRes, prevMatchesRes, videosRes, upcomingMatchesRes, standingsRes, instagramRes] = await Promise.all([
       serviceClient.from("news").select("title, excerpt, slug, published_at, image_url")
         .eq("is_published", true).gte("published_at", since).order("published_at", { ascending: false }).limit(10),
       serviceClient.from("matches").select("opponent, match_date, venue, home_score, away_score, is_home, status, competition")
@@ -102,8 +103,10 @@ serve(async (req) => {
       serviceClient.from("standings").select("team_name, position, played, won, drawn, lost, goals_for, goals_against, points, league, season")
         .eq('season',String(config.season))
         .order("position", { ascending: true }),
+      // Cached Instagram pictures (server-side cache, refreshed by the admin feed page)
+      serviceClient.from("instagram_feed_cache").select("posts").eq("account", "fagerborg_bk").maybeSingle(),
     ]);
-    for (const result of [newsRes,matchesRes,prevMatchesRes,videosRes,upcomingMatchesRes,standingsRes]) if(result.error) throw result.error;
+    for (const result of [newsRes,matchesRes,prevMatchesRes,videosRes,upcomingMatchesRes,standingsRes,instagramRes]) if(result.error) throw result.error;
 
     const news = newsRes.data || [];
     const matches = matchesRes.data || [];
@@ -111,6 +114,26 @@ serve(async (req) => {
     const videos = videosRes.data || [];
     const hasUpcomingMatches = (upcomingMatchesRes.data || []).length > 0;
     const standings = standingsRes.data || [];
+
+    // Club pictures for the newsletter backgrounds: this month's news photos
+    // first (the same pictures shown on the homepage), then the cached
+    // Instagram feed, then match-video thumbnails. Missing or expired links
+    // simply fall back to the solid blue wall in the template.
+    const youTubeThumb = (url: string | null) => {
+      const m = String(url ?? "").match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]+)/);
+      return m ? `https://img.youtube.com/vi/${m[1]}/hqdefault.jpg` : null;
+    };
+    const instagramPosts = Array.isArray((instagramRes.data as any)?.posts) ? (instagramRes.data as any).posts : [];
+    const photoCandidates: string[] = [];
+    const addPhoto = (value: unknown) => {
+      const url = String(value ?? "");
+      if (/^https:\/\//i.test(url) && !photoCandidates.includes(url)) photoCandidates.push(url);
+    };
+    for (const item of news) addPhoto(item.image_url);
+    for (const post of instagramPosts) if (!post?.is_video) addPhoto(post?.image_url);
+    for (const video of videos) addPhoto(youTubeThumb(video.video_url));
+    const heroPhoto = photoCandidates[0] ?? null;
+    const dividerPhoto = photoCandidates.find((url) => url !== heroPhoto) ?? null;
 
     // Find Fagerborg in standings
     const fbStandings = standings.filter((s: any) => 
@@ -135,14 +158,22 @@ serve(async (req) => {
       return `- ${dateStr}: ${m.is_home ? "Fagerborg" : m.opponent} vs ${m.is_home ? m.opponent : "Fagerborg"} (${m.venue}) – ${score} [${m.competition}]`;
     };
 
-    const prompt = `Du er nyhetsbrev-redaktør for Fagerborg BK (Fagerborg BK), en fotballklubb i Oslo.
-Lag et HTML-nyhetsbrev for ${monthName}. Bruk klubbens farger (mørkeblå #1a2b4a og gul #d4a843).
-Skriv på norsk. Hold det kort og engasjerende. Inkluder en header med klubblogo og en footer med avmeldingslenke.
+    const prompt = `Du er nyhetsbrev-redaktør for Fagerborg BK, en fotballklubb i Oslo.
+Lag innholdet til nyhetsbrevet for ${monthName}. Skriv på norsk, kort og engasjerende, med en varm og personlig tone som at man hører fra naboklubben.
 
-Bruk {{UNSUBSCRIBE_URL}} som plassholder for avmeldingslenken.
-Bruk https://www.fagerborgbk.no som base-URL for lenker.
-VIKTIG: Bruk NØYAKTIG denne bilde-URL-en for klubblogoen i headeren, ingen andre: https://fagerborgbk.no/images/fagerborg-logo-email.png
-VIKTIG: Nederst i nyhetsbrevet, rett over avmeldingslenken, skal det ALLTID være en seksjon "Følg oss" med lenker til klubbens sosiale medier: Facebook (https://www.facebook.com/profile.php?id=61587527156113), Instagram (https://www.instagram.com/fagerborg_bk/), TikTok (https://www.tiktok.com/@fagerborgbk) og YouTube (https://www.youtube.com/@FagerborgBK).
+RAMMEN OM INNHOLDET blir laget automatisk av koden:
+- Header med klubblogo, "Fagerborg BK" og "Nyhetsbrev · ${monthName}" over et bakgrunnsbilde av klubbens egne fotballbilder.
+- Et stille bildefelt mellom teksten og bunnen, med et annet klubbilde.
+- Footer med "Følg oss" (Facebook, Instagram, TikTok, YouTube), klubbadresse og avmeldingslenke.
+Skriv derfor KUN selve innholdet som ren HTML.
+- Ikke bruk <html>, <head>, <body>, <table>, <div>, <style>, <script>, <img> eller CSS-klasser.
+- Ikke lag header, footer, logo, sosiale medier eller avmeldingslenke.
+- Bruk bare <h2>, <p>, <ul>, <li>, <a>, <strong>, <em> og <hr>.
+- Gi alle overskrifter og avsnitt inline styles:
+  overskrift: <h2 style="font-family:Montserrat,Arial,sans-serif;font-size:18px;line-height:24px;color:#1a2b4a;margin:22px 0 8px;">...</h2>
+  brødtekst: <p style="font-family:Arial,sans-serif;font-size:15px;line-height:23px;color:#1f2937;margin:0 0 12px;">...</p>
+  lenke: <a href="..." style="color:#1a2b4a;font-weight:bold;">...</a>
+- Bruk https://www.fagerborgbk.no som base-URL for lenker, og lenk nyheter til /nyheter/<slug>.
 
 Siste nyheter:
 ${news.map(n => `- "${n.title}" (${n.published_at?.slice(0,10)}): ${n.excerpt || ""} [/nyheter/${n.slug}]`).join("\n")}
@@ -163,7 +194,7 @@ ${news.length === 0 && matches.length === 0 && prevMatches.length === 0 && video
 
 Vis kampene i kronologisk rekkefølge (tidligst dato først). Skill mellom spilte kamper (vis resultat) og kommende kamper.
 Inkluder en seksjon med forrige måneds resultater og en seksjon med tabellplassering med kort kommentar.
-Returner KUN HTML-koden, ingen markdown-formatering rundt.`;
+Returner KUN HTML-koden for innholdet, ingen markdown-formatering rundt.`;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
@@ -190,19 +221,21 @@ Returner KUN HTML-koden, ingen markdown-formatering rundt.`;
     }
 
     const aiData = await aiRes.json();
-    let html: string = aiData.choices?.[0]?.message?.content || "";
+    let content: string = aiData.choices?.[0]?.message?.content || "";
     // Strip markdown code fences if present
-    html = html.replace(/^```html\n?/i, "").replace(/\n?```$/i, "").trim();
+    content = content.replace(/^```html\n?/i, "").replace(/\n?```$/i, "").trim();
 
-    // Make sure every image points to a real asset (the model sometimes invents logo paths)
-    const LOGO_URL = "https://fagerborgbk.no/images/fagerborg-logo-email.png";
-    html = html.replace(/src=["']([^"']+)["']/gi, (match, url) => {
-      const u = String(url);
-      if (/logo/i.test(u) || !/^https?:\/\//i.test(u)) return `src="${LOGO_URL}"`;
-      if (u.includes("fagerborgbk.lovable.app")) return `src="${u.replace("fagerborgbk.lovable.app", "fagerborgbk.no")}"`;
-      return match;
-    });
-    html = html.replace(/https:\/\/fagerborgbk\.lovable\.app/g, "https://fagerborgbk.no");
+    // The model sometimes returns a whole document anyway; keep only the body content
+    const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(content);
+    if (bodyMatch) content = bodyMatch[1];
+    content = content
+      .replace(/<head[\s\S]*?<\/head>/gi, "")
+      .replace(/<\/?(?:html|head|body|!doctype)[^>]*>/gi, "");
+
+    // The club's own pictures are placed by the template, never invented by the model
+    content = content.replace(/<img\b[^>]*>/gi, "");
+
+    const html = wrapNewsletter(content, monthName, heroPhoto, dividerPhoto);
 
     const subject = `Fagerborg BK – Nyhetsbrev ${monthName}`;
 

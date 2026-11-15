@@ -687,6 +687,7 @@ export type Database = {
           last_name: string
           membership_type: string
           newsletter_opt_out: boolean
+          newsletter_opted_out_at: string | null
           notes: string | null
           phone: string | null
           postal_code: string | null
@@ -706,6 +707,7 @@ export type Database = {
           last_name: string
           membership_type?: string
           newsletter_opt_out?: boolean
+          newsletter_opted_out_at?: string | null
           notes?: string | null
           phone?: string | null
           postal_code?: string | null
@@ -725,6 +727,7 @@ export type Database = {
           last_name?: string
           membership_type?: string
           newsletter_opt_out?: boolean
+          newsletter_opted_out_at?: string | null
           notes?: string | null
           phone?: string | null
           postal_code?: string | null
@@ -901,6 +904,30 @@ export type Database = {
           status?: string
           subject?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      page_visits: {
+        Row: {
+          created_at: string
+          id: string
+          is_bot: boolean
+          path: string
+          visitor_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_bot?: boolean
+          path: string
+          visitor_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_bot?: boolean
+          path?: string
+          visitor_id?: string
         }
         Relationships: []
       }
@@ -1490,6 +1517,36 @@ export type Database = {
         }
         Relationships: []
       }
+      site_teams: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          league: string | null
+          name: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          league?: string | null
+          name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          league?: string | null
+          name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       site_videos: {
         Row: {
           category: string | null
@@ -1722,6 +1779,65 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      team_table_rows: {
+        Row: {
+          club_name: string
+          created_at: string
+          drawn: number
+          goals_against: number
+          goals_for: number
+          id: string
+          lost: number
+          played: number
+          points: number
+          position: number
+          season: number
+          team_id: string
+          updated_at: string
+          won: number
+        }
+        Insert: {
+          club_name: string
+          created_at?: string
+          drawn?: number
+          goals_against?: number
+          goals_for?: number
+          id?: string
+          lost?: number
+          played?: number
+          points?: number
+          position: number
+          season: number
+          team_id: string
+          updated_at?: string
+          won?: number
+        }
+        Update: {
+          club_name?: string
+          created_at?: string
+          drawn?: number
+          goals_against?: number
+          goals_for?: number
+          id?: string
+          lost?: number
+          played?: number
+          points?: number
+          position?: number
+          season?: number
+          team_id?: string
+          updated_at?: string
+          won?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_table_rows_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "site_teams"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -2089,6 +2205,24 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      page_visit_stats: {
+        Args: { p_bucket?: string; p_since?: string }
+        Returns: {
+          bot_views: number
+          period_start: string
+          views: number
+          visitors: number
+        }[]
+      }
+      page_visit_totals: {
+        Args: { p_since?: string }
+        Returns: {
+          bot_views: number
+          bot_visitors: number
+          views: number
+          visitors: number
+        }[]
+      }
       replace_sports_standings: { Args: { p_rows: Json }; Returns: number }
       reschedule_scheduled_publish: { Args: never; Returns: undefined }
     }
