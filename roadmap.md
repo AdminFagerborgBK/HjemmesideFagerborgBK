@@ -35,5 +35,5 @@
 ## Åpent (2026-11-15)
 - [x] Besøksoversikt med egen telling (mennesker vs roboter)
 - [x] Ekstra lag fra admin (kamper, manuell tabell, spillerstall)
-- [ ] Besøkstall over tid: dag/uke-graf med 7/30/90/alt-spor i admin-oversikten
-- [ ] Nyhetsbrev: personlige bakgrunnsbilder fra klubbens egne fotballbilder (hjemmeside/Instagram) eller videoer, med blå vegg/panel bak teksten
+- [x] Besøkstall over tid: dag/uke-graf med 7/30/90/alt-spor i admin-oversikten
+- [x] Nyhetsbrev: personlige bakgrunnsbilder fra klubbens egne fotballbilder (hjemmeside/Instagram) eller videoer, med blå vegg/panel bak teksten
