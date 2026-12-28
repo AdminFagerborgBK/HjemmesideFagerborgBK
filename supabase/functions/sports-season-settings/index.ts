@@ -67,10 +67,10 @@ Deno.serve(async req=>{
       if(error) throw error;
     }
     const config=await readSportsSeason(db,body.data.action==='activate'||body.data.action==='discover'?(body.data.action==='activate'?body.data.season:validateSportsSeason(body.data.config).season):undefined);
-    const key=Deno.env.get('GITHUB_API_KEY'),lovableKey=Deno.env.get('LOVABLE_API_KEY');
-    if(!key||!lovableKey) return json({error:'GitHub-tilkoblingen mangler; sesongen er ikke aktivert'},503);
+    const key=Deno.env.get('GITHUB_CONTENTS_TOKEN');
+    if(!key) return json({error:'GitHub-tilkoblingen mangler; sesongen er ikke aktivert'},503);
     const gateway=async(method:string,body?:unknown)=>{
-      const response=await fetch(`https://connector-gateway.lovable.dev/github${path}${method==='GET'?'?ref=main':''}`,{method,headers:{Authorization:`Bearer ${lovableKey}`,'X-Connection-Api-Key':key,Accept:'application/vnd.github+json','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+      const response=await fetch(`https://api.github.com${path}${method==='GET'?'?ref=main':''}`,{method,headers:{Authorization:`Bearer ${key}`,'X-GitHub-Api-Version':'2022-11-28',Accept:'application/vnd.github+json','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
       if(!response.ok) throw new Error(`GitHub manifest request failed (${response.status})`);
       return response.json();
     };

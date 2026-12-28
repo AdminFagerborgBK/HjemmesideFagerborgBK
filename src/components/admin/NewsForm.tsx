@@ -223,7 +223,7 @@ export function NewsForm({ article, mode }: NewsFormProps) {
 
     // Share on Facebook immediately only if NOT scheduled
     if (shareOnFacebook && isPublished && !isScheduled && !(article as any)?.facebook_post_id) {
-      const siteUrl = 'https://fagerborgbk.lovable.app';
+      const siteUrl = 'https://fagerborgbk.no';
       const articleUrl = `${siteUrl}/nyheter/${slug}`;
       const fbMessage = `📰 ${title}\n\n${excerpt || content.substring(0, 200)}...\n\nLes mer på fagerborgbk.no`;
       

@@ -1,3 +1,4 @@
+import { cloudflareText } from '../_shared/cloudflareText.mjs';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -54,15 +55,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) {
-      console.error('LOVABLE_API_KEY not found');
-      return new Response(
-        JSON.stringify({ error: 'AI service not configured' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
     const systemPrompt = `Du er en sportsreporter for Fagerborg BK, en fotballklubb i Oslo, Norge. 
 Din oppgave er å skrive engasjerende nyhetsartikler basert på stikkord.
 
@@ -86,43 +78,10 @@ ${category ? `Kategori: ${category}` : ''}
 
 Returner KUN et gyldig JSON-objekt, ingen annen tekst.`;
 
-    console.log('Generating news article with keywords:', keywords);
-
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-3-flash-preview',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
-        ],
-        temperature: 0.7,
-        max_tokens: 2000,
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AI API error:', errorText);
-      return new Response(
-        JSON.stringify({ error: 'Failed to generate content' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
-
-    if (!content) {
-      return new Response(
-        JSON.stringify({ error: 'No content generated' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    const content = await cloudflareText([
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ], name => Deno.env.get(name), fetch, 2000);
 
     // Parse the JSON response
     let article;
@@ -131,14 +90,14 @@ Returner KUN et gyldig JSON-objekt, ingen annen tekst.`;
       const cleanContent = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
       article = JSON.parse(cleanContent);
     } catch (parseError) {
-      console.error('Failed to parse AI response:', content);
+      console.error('Failed to parse generated content');
       return new Response(
         JSON.stringify({ error: 'Failed to parse generated content' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    console.log('Successfully generated article:', article.title);
+
 
     return new Response(
       JSON.stringify({ 

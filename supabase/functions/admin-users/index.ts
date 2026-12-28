@@ -151,7 +151,7 @@ serve(async (req) => {
         targetUser = newUser.user
         
         // Send password reset email so user can set their own password
-        const baseUrl = Deno.env.get('SITE_URL') || supabaseUrl.replace('.supabase.co', '.lovable.app')
+        const baseUrl = Deno.env.get('SITE_URL') || 'https://fagerborgbk.no'
         const { error: resetError } = await supabaseAdmin.auth.admin.generateLink({
           type: 'recovery',
           email,
@@ -257,7 +257,7 @@ serve(async (req) => {
         )
       }
 
-      const baseUrl = Deno.env.get('SITE_URL') || 'https://fagerborgbk.lovable.app'
+      const baseUrl = Deno.env.get('SITE_URL') || 'https://fagerborgbk.no'
       
       const { error: resetError } = await supabaseAdmin.auth.resetPasswordForEmail(email, {
         redirectTo: `${baseUrl}/auth?type=recovery`,

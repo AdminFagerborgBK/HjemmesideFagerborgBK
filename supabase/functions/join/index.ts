@@ -120,7 +120,7 @@ function buildAdminNotificationHtml(memberName: string, memberEmail: string, mem
         ${safeSource ? `<tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Kilde</td><td style="padding: 8px; border: 1px solid #ddd;">${safeSource}</td></tr>` : ''}
       </table>
       <p style="margin-top: 16px;">
-        <a href="https://fagerborgbk.lovable.app/admin/members" style="background-color: #1a1a1a; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 4px; display: inline-block;">
+        <a href="https://fagerborgbk.no/admin/members" style="background-color: #1a1a1a; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 4px; display: inline-block;">
           Se i admin-panelet
         </a>
       </p>

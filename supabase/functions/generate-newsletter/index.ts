@@ -1,3 +1,4 @@
+import { cloudflareText } from '../_shared/cloudflareText.mjs';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { osloWallTimeToIso } from '../_shared/osloWallTime.mjs';
@@ -196,32 +197,10 @@ Vis kampene i kronologisk rekkefølge (tidligst dato først). Skill mellom spilt
 Inkluder en seksjon med forrige måneds resultater og en seksjon med tabellplassering med kort kommentar.
 Returner KUN HTML-koden for innholdet, ingen markdown-formatering rundt.`;
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
-
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: "Du genererer HTML-nyhetsbrev for en norsk fotballklubb. Returner kun ren HTML." },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
-
-    if (!aiRes.ok) {
-      const errText = await aiRes.text();
-      console.error("AI error:", aiRes.status, errText);
-      throw new Error(`AI gateway error: ${aiRes.status}`);
-    }
-
-    const aiData = await aiRes.json();
-    let content: string = aiData.choices?.[0]?.message?.content || "";
+    let content: string = await cloudflareText([
+      { role: "system", content: "Du genererer HTML-nyhetsbrev for en norsk fotballklubb. Returner kun ren HTML." },
+      { role: "user", content: prompt },
+    ], name => Deno.env.get(name), fetch, 3000);
     // Strip markdown code fences if present
     content = content.replace(/^```html\n?/i, "").replace(/\n?```$/i, "").trim();
 
@@ -284,11 +263,11 @@ Returner KUN HTML-koden for innholdet, ingen markdown-formatering rundt.`;
             html: autoSend
               ? (sentOk
                   ? `<p>Månedens nyhetsbrev ble generert og sendt automatisk til ${sendResult?.sent_count ?? 0} mottakere.</p>
-<p>Se det i <a href="https://fagerborgbk.lovable.app/admin/newsletters">admin-panelet</a>.</p>`
+<p>Se det i <a href="https://fagerborgbk.no/admin/newsletters">admin-panelet</a>.</p>`
                   : `<p>Månedens nyhetsbrev ble generert, men den automatiske utsendingen feilet.</p>
-<p>Utkastet ligger klart i <a href="https://fagerborgbk.lovable.app/admin/newsletters">admin-panelet</a> for manuell sending.</p>`)
+<p>Utkastet ligger klart i <a href="https://fagerborgbk.no/admin/newsletters">admin-panelet</a> for manuell sending.</p>`)
               : `<p>Et nytt nyhetsbrev-utkast er generert og venter på godkjenning.</p>
-<p>Gå til <a href="https://fagerborgbk.lovable.app/admin/newsletters">admin-panelet</a> for å se og sende det.</p>`,
+<p>Gå til <a href="https://fagerborgbk.no/admin/newsletters">admin-panelet</a> for å se og sende det.</p>`,
           });
         const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
         if (autoSend) await wait(1500);

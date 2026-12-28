@@ -2,7 +2,7 @@
 
 ## Handover and season configuration
 
-The app uses React/Vite and Lovable Cloud. `AGENTS.md` defines invariants; `roadmap.md` lists unverified or externally blocked handover tasks.
+The app uses React/Vite. The Cloudflare migration candidate uses a separately configured Supabase backend. Do not cut over before the restore checklist in docs/CLOUDFLARE-MIGRATION.md is complete. `AGENTS.md` defines invariants; `roadmap.md` lists unverified or externally blocked handover tasks.
 
 ### Activate a season
 
@@ -18,7 +18,7 @@ Tokens are generated only in memory; the database retains SHA-256 hashes. Existi
 
 ### Rebuilding
 
-Use `bun install --frozen-lockfile` and `bun run build`; `bun.lock` is authoritative. Never export `.env`, dependencies, build output, private metadata or Python caches. Existing Supabase migrations and later Drizzle migrations are both required, in their own chronological histories; then execute `scripts/setup/sports-season-seed.sql` once to bootstrap an empty configuration without changing existing settings. Git sync alone neither applies Cloud migrations nor deploys functions. A fresh rebuild and GitHub checkout are not verified until the roadmap records their evidence.
+Use `npm ci` and `npm run build`; `package-lock.json` is authoritative for this migration branch. Never export `.env`, dependencies, build output, private metadata or Python caches. Existing Supabase migrations and later Drizzle migrations are both required, in their own chronological histories; then execute `scripts/setup/sports-season-seed.sql` once to bootstrap an empty configuration without changing existing settings. Git sync alone neither applies Cloud migrations nor deploys functions. A fresh rebuild and GitHub checkout are not verified until the roadmap records their evidence.
 
 ## Operations and safe recovery
 

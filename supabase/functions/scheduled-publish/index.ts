@@ -51,7 +51,7 @@ serve(async (req) => {
       if (pageAccessToken && pageId) {
         for (const article of scheduledNews) {
           try {
-            const siteUrl = "https://fagerborgbk.lovable.app";
+            const siteUrl = "https://fagerborgbk.no";
             const articleUrl = `${siteUrl}/nyheter/${article.slug}`;
             const message = `📰 ${article.title}\n\n${article.excerpt || (article.content || "").substring(0, 200)}...\n\nLes mer: ${articleUrl}`;
 

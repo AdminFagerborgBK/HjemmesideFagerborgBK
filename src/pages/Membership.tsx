@@ -119,10 +119,9 @@ const Membership = () => {
     // Render kun én gang per mount
     if (turnstileWidgetIdRef.current) return;
 
-    // Use test key in preview environments (lovable.app), prod key on fagerborgbk.no
-    const isPreview = window.location.hostname.includes('lovable.app') || 
-                      window.location.hostname.includes('lovableproject.com') ||
-                      window.location.hostname === 'localhost';
+    // Only local development uses the test widget. Public staging must be configured
+    // for its real hostname and never receives an always-pass production token.
+    const isPreview = import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname);
     const sitekey = isPreview 
       ? '1x00000000000000000000AA' // Cloudflare test key - always passes
       : '0x4AAAAAACOr5ftU2vku54i6'; // Production key for fagerborgbk.no
