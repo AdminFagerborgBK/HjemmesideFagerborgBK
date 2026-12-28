@@ -1,3 +1,4 @@
+import { requireMailReceipt } from '../_shared/mailReceipt.ts';
  import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { htmlEscape } from "../_shared/adminAuth.ts";
  
@@ -51,7 +52,8 @@ import { htmlEscape } from "../_shared/adminAuth.ts";
        );
      }
  
-     console.log("Sending contact form email from:", email, "subject:", subject);
+     const mailKey = Deno.env.get("RESEND_API_KEY");
+     if (!mailKey) throw new Error("Mail unavailable");
  
     const safeName = htmlEscape(name);
     const safeEmail = htmlEscape(email);
@@ -62,7 +64,7 @@ import { htmlEscape } from "../_shared/adminAuth.ts";
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`,
+        Authorization: `Bearer ${mailKey}`,
       },
       body: JSON.stringify({
         from: "Fagerborg BK <post@support.fagerborgbk.no>",
@@ -81,21 +83,14 @@ import { htmlEscape } from "../_shared/adminAuth.ts";
       }),
     });
  
-     if (!res.ok) {
-       const errorData = await res.json();
-       console.error("Resend API error:", errorData);
-       throw new Error("Failed to send email");
-     }
- 
-     const emailResponse = await res.json();
-     console.log("Email sent successfully:", emailResponse);
- 
+     await requireMailReceipt(res);
+
      return new Response(JSON.stringify({ success: true }), {
        status: 200,
        headers: { "Content-Type": "application/json", ...corsHeaders },
      });
-   } catch (error: any) {
-     console.error("Error in contact-form function:", error);
+   } catch {
+     console.error("Contact form submission unconfirmed");
      return new Response(
        JSON.stringify({ error: "Kunne ikke sende melding. Prøv igjen senere." }),
        { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }

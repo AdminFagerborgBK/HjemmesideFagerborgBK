@@ -1,3 +1,4 @@
+import { requireMailReceipt } from '../_shared/mailReceipt.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { htmlEscape } from '../_shared/adminAuth.ts';
 
@@ -31,11 +32,11 @@ async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ secret, response: token, remoteip: ip }),
     });
+    if (!response.ok) return false;
     const result = await response.json();
-    console.log('Turnstile verification result:', result);
-    return result.success === true;
-  } catch (error) {
-    console.error('Turnstile verification error:', error);
+    return result?.success === true;
+  } catch {
+    console.error('Turnstile verification failed');
     return false;
   }
 }
@@ -129,7 +130,7 @@ function buildAdminNotificationHtml(memberName: string, memberEmail: string, mem
 }
 
 async function sendEmail(resendApiKey: string, from: string, to: string[], subject: string, html: string) {
-  return fetch('https://api.resend.com/emails', {
+  const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${resendApiKey}`,
@@ -137,6 +138,7 @@ async function sendEmail(resendApiKey: string, from: string, to: string[], subje
     },
     body: JSON.stringify({ from, to, subject, html }),
   });
+  return requireMailReceipt(response);
 }
 
 Deno.serve(async (req) => {
@@ -181,26 +183,21 @@ Deno.serve(async (req) => {
     }
 
     // Verify Turnstile token
-    if (!turnstile_token) {
+    if (typeof turnstile_token !== 'string' || !turnstile_token.trim()) {
       return new Response(JSON.stringify({ error: 'Captcha token is required' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    const isTestToken = turnstile_token === 'XXXX.DUMMY.TOKEN.XXXX';
-    if (!isTestToken) {
-      const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-                       req.headers.get('cf-connecting-ip') || 'unknown';
-      const turnstileValid = await verifyTurnstile(turnstile_token, clientIp);
-      if (!turnstileValid) {
-        return new Response(JSON.stringify({ error: 'Captcha verification failed' }), {
-          status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-    } else {
-      console.log('Skipping Turnstile verification for test token');
+    const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+                     req.headers.get('cf-connecting-ip') || 'unknown';
+    const turnstileValid = await verifyTurnstile(turnstile_token, clientIp);
+    if (!turnstileValid) {
+      return new Response(JSON.stringify({ error: 'Captcha verification failed' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
 
     // Initialize Supabase client
@@ -209,6 +206,7 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
+    let mailAccepted = false;
     const trimmedEmail = email.trim().toLowerCase();
 
     // Check if member already exists
@@ -219,7 +217,6 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (existingMember) {
-      console.log('Member already exists:', email);
 
       // Send Spond registration link to existing member
       if (resendApiKey) {
@@ -231,13 +228,13 @@ Deno.serve(async (req) => {
             'Registrer deg i Spond – Fagerborg BK',
             buildExistingMemberHtml(),
           );
-          console.log('Existing member Spond email sent');
-        } catch (e) {
-          console.error('Failed to send existing member email:', e);
+          mailAccepted = true;
+        } catch {
+          console.error('Failed to send existing member email');
         }
       }
 
-      return new Response(JSON.stringify({ status: 'exists' }), {
+      return new Response(JSON.stringify({ status: 'exists', mailAccepted }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -268,14 +265,13 @@ Deno.serve(async (req) => {
       .single();
 
     if (insertError) {
-      console.error('Insert error:', insertError);
+      console.error('Membership registration failed');
       return new Response(JSON.stringify({ error: 'Failed to create membership' }), {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    console.log('New member created:', newMember.id);
 
     // Send emails
     if (resendApiKey) {
@@ -291,9 +287,9 @@ Deno.serve(async (req) => {
           'Velkommen til Fagerborg BK – registrer deg i Spond ⚽',
           buildMemberWelcomeHtml(memberName),
         );
-        console.log('Welcome email sent to new member');
-      } catch (e) {
-        console.error('Failed to send welcome email:', e);
+        mailAccepted = true;
+      } catch {
+        console.error('Failed to send welcome email');
       }
 
       // 2. Admin notification
@@ -305,19 +301,19 @@ Deno.serve(async (req) => {
           `Ny innmelding: ${memberName}`,
           buildAdminNotificationHtml(memberName, trimmedEmail, memberPhone, source),
         );
-        console.log('Admin notification sent');
-      } catch (e) {
-        console.error('Failed to send admin notification:', e);
+        console.log('Admin notification accepted for delivery');
+      } catch {
+        console.error('Failed to send admin notification');
       }
     }
 
-    return new Response(JSON.stringify({ status: 'created', id: newMember.id }), {
+    return new Response(JSON.stringify({ status: 'created', id: newMember.id, mailAccepted }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
 
   } catch (error) {
-    console.error('Error processing join request:', error);
+    console.error('Error processing join request');
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

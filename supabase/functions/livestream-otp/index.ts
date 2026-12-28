@@ -1,3 +1,4 @@
+import { mailReceipt } from '../_shared/mailReceipt.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 
 const corsHeaders = {
@@ -83,16 +84,27 @@ Deno.serve(async (req) => {
 
       // Rate limit: max 3 codes per email per match per hour
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const { count } = await supabase
+      const { count, error: rateError } = await supabase
         .from('livestream_otp')
         .select('id', { count: 'exact', head: true })
         .eq('email', normalizedEmail)
         .eq('match_id', match_id)
         .gte('created_at', oneHourAgo);
 
-      if ((count ?? 0) >= 3) {
+      if (rateError || count == null) throw new Error('Ukjent forespørselsmengde');
+      if (count >= 3) {
         return new Response(JSON.stringify({ error: 'rate_limited' }), {
           status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Send OTP via Resend
+      const resendApiKey = Deno.env.get('RESEND_API_KEY');
+      if (!resendApiKey) {
+        console.error('RESEND_API_KEY not configured');
+        return new Response(JSON.stringify({ error: 'Email service not configured' }), {
+          status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
@@ -101,12 +113,13 @@ Deno.serve(async (req) => {
       const otpCode = generateCode();
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-      await supabase.from('livestream_otp').insert({
+      const { error: otpError } = await supabase.from('livestream_otp').insert({
         email: normalizedEmail,
         code: otpCode,
         match_id,
         expires_at: expiresAt,
       });
+      if (otpError) throw new Error('Engangskode kunne ikke opprettes');
 
       // Get match info for email (skip for video-access dummy ID)
       const isVideoAccess = match_id === '00000000-0000-0000-0000-000000000000';
@@ -118,16 +131,6 @@ Deno.serve(async (req) => {
           .eq('id', match_id)
           .single();
         opponentName = match?.opponent || 'motstander';
-      }
-
-      // Send OTP via Resend
-      const resendApiKey = Deno.env.get('RESEND_API_KEY');
-      if (!resendApiKey) {
-        console.error('RESEND_API_KEY not configured');
-        return new Response(JSON.stringify({ error: 'Email service not configured' }), {
-          status: 500,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
       }
 
       const firstName = member.first_name || '';
@@ -176,16 +179,14 @@ Deno.serve(async (req) => {
         }),
       });
 
-      if (!emailRes.ok) {
-        const errText = await emailRes.text();
-        console.error('Resend error:', errText);
+      if ((await mailReceipt(emailRes)).state !== 'accepted') {
+        console.error('OTP delivery not acknowledged', emailRes.status);
         return new Response(JSON.stringify({ error: 'Kunne ikke sende e-post' }), {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
 
-      console.log('OTP sent to:', normalizedEmail);
       return new Response(JSON.stringify({ status: 'sent' }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -310,7 +311,7 @@ Deno.serve(async (req) => {
       });
     }
   } catch (error) {
-    console.error('Error:', error);
+    console.error('Unable to process OTP request');
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

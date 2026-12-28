@@ -1,3 +1,4 @@
+import { mailReceipt } from '../_shared/mailReceipt.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { readSportsSeason, teamConfig } from '../_shared/sportsSeason.ts';
 import { osloWallTimeToIso } from '../_shared/osloWallTime.mjs';
@@ -93,8 +94,9 @@ Deno.serve(async (req) => {
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: 'Fagerborg BK <post@support.fagerborgbk.no>', reply_to: 'post@fagerborgbk.no', to: [t.email], subject: `[TEST] ${subjectFor(season, inv.total_nok)}`, html: renderInvoice(season, goals, fb, inv, guess) }),
     });
-    const body = await r.json().catch(() => ({}));
-    return json({ test: true, season, complete, goals, total_nok: inv.total_nok, position: fb.position, sent: r.ok, email_id: body?.id ?? null, error: r.ok ? null : body }, r.ok ? 200 : 502);
+    const proof = await mailReceipt(r);
+    const accepted = proof.state === 'accepted';
+    return json({ test: true, season, complete, goals, total_nok: inv.total_nok, position: fb.position, sent: accepted, email_id: proof.id, error: accepted ? null : 'Testutsending ikke bekreftet' }, accepted ? 200 : 502);
   }
   if (!complete) return json({ status: 'season_not_finished', season });
 
@@ -134,8 +136,13 @@ Deno.serve(async (req) => {
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `goal-club-invoice-${inv.id}` },
         body: JSON.stringify({ from: 'Fagerborg BK <post@support.fagerborgbk.no>', reply_to: 'post@fagerborgbk.no', to: [inv.email], subject: subjectFor(season, inv.total_nok), html }),
       });
-      const body = await r.json().catch(() => ({}));
-      ok = r.ok; id = body?.id ?? null; err = r.ok ? null : JSON.stringify(body).slice(0, 300);
+      const proof = await mailReceipt(r);
+      // Keep ambiguous invoices in the already claimed state for reconciliation.
+      // A later scheduled run must not send them again.
+      if (proof.state === 'unknown') continue;
+      ok = proof.state === 'accepted';
+      id = proof.id;
+      err = ok ? null : `Avvist av e-posttjenesten (HTTP ${r.status})`;
     }
     const {error:outcomeError}=await db.from('goal_club_invoices').update(ok ? { email_state: 'sent', email_id: id, sent_at: new Date().toISOString(), email_error: null } : { email_state: 'failed', email_error: err }).eq('id', inv.id).eq('email_state','sending');
     if(outcomeError) throw new Error(`Invoice ${inv.id} delivery outcome needs reconciliation: ${outcomeError.message}`);

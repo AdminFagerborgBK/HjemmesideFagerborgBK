@@ -258,7 +258,7 @@ export const useSendPasswordReset = () => {
       return result;
     },
     onSuccess: () => {
-      toast({ title: 'E-post sendt', description: 'Brukeren vil motta en e-post for å sette nytt passord' });
+      toast({ title: 'Forespørselen er mottatt', description: 'Be brukeren sjekke innboksen og søppelposten.' });
     },
     onError: (error) => {
       toast({ title: 'Feil', description: error.message, variant: 'destructive' });

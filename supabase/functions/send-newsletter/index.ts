@@ -1,3 +1,4 @@
+import { requireMailReceipt } from '../_shared/mailReceipt.ts';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { deliveryOutcome, assertTestRecipient } from './policy.ts';
@@ -148,6 +149,7 @@ serve(async (req) => {
         throw new Error(providerFailure('Resend', res.status));
       }
 
+      await requireMailReceipt(res);
       return new Response(JSON.stringify({ success: true, test: true, sent_to: user.email }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -209,8 +211,8 @@ serve(async (req) => {
           if (!res.ok) {
             return {ok:false,id:null as string|null,error:providerFailure('Resend', res.status)};
           }
-          const provider=await res.json();
-          return {ok:true,id:typeof provider.id==='string'?provider.id:null,error:null as string|null};
+          const id = await requireMailReceipt(res);
+          return {ok:true,id,error:null as string|null};
             },
             recordOutcome: async(delivery: {id:string},result: {ok:boolean;id:string|null;error:string|null})=>{
               const {error:persistError}=await serviceClient.from('newsletter_recipients').update({status:result.ok?'sent':'failed',error:result.ok?(result.id?`provider_id:${result.id}`:null):result.error}).eq('id',delivery.id);

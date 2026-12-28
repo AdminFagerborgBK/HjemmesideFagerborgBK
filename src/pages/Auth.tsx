@@ -1,3 +1,4 @@
+import { requestEmailLink } from '@/lib/emailLink';
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,7 +21,8 @@ const Auth = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<AuthMode>('login');
+  const recoveryLink = searchParams.get('type') === 'recovery';
+  const [mode, setMode] = useState<AuthMode>(recoveryLink ? 'reset-password' : 'login');
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -33,32 +35,44 @@ const Auth = () => {
   }, [searchParams]);
 
   useEffect(() => {
-    // Set up auth state listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        // Don't redirect if in reset-password mode
-        if (session && mode !== 'reset-password') {
-          navigate("/admin");
-        }
-        
-        // Handle password recovery event
-        if (event === 'PASSWORD_RECOVERY') {
-          setMode('reset-password');
-        }
+    // A recovery event carries a session too. Handle it before any normal
+    // login redirect, including a getSession() promise already in flight.
+    let recovering = recoveryLink || mode === 'reset-password';
+    let active = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        recovering = true;
+        setMode('reset-password');
+      } else if (session && !recovering) {
+        navigate("/admin");
       }
-    );
-
-    // THEN check for existing session (but not for recovery)
-    if (mode !== 'reset-password') {
+    });
+    if (!recovering) {
       supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session) {
-          navigate("/admin");
-        }
+        if (active && session && !recovering) navigate("/admin");
       });
     }
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [navigate, mode, recoveryLink]);
 
-    return () => subscription.unsubscribe();
-  }, [navigate, mode]);
+  const handleEmailLink = async () => {
+    if (loading) return;
+    setLoading(true);
+    const result = await requestEmailLink(email, request => supabase.auth.signInWithOtp(request));
+    setLoading(false);
+    if (result === 'check') {
+      toast({ title: 'Sjekk innboksen og søppelposten', description: 'Lenken er kun for registrerte kontoer. Du kan også bruke passord.' });
+      return;
+    }
+    const title = result === 'invalid' ? 'Skriv inn en gyldig e-postadresse.'
+      : result === 'wait' ? 'Vent litt før du ber om en ny lenke.'
+      : 'Utsendingen kunne ikke bekreftes. Bruk passord eller prøv igjen senere.';
+    toast({ title, variant: 'destructive' });
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,8 +117,8 @@ const Auth = () => {
       });
     } else {
       toast({
-        title: "E-post sendt",
-        description: "Sjekk innboksen din for en lenke til å tilbakestille passordet",
+        title: "Forespørselen er mottatt",
+        description: "Hvis adressen er registrert, sjekk innboksen og søppelposten for en passordlenke.",
       });
       setMode('login');
     }
@@ -214,6 +228,9 @@ const Auth = () => {
       </div>
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? "Logger inn..." : "Logg inn"}
+      </Button>
+      <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={handleEmailLink}>
+        Send innloggingslenke
       </Button>
     </form>
   );

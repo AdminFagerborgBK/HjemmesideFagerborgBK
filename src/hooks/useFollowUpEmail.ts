@@ -1,3 +1,4 @@
+import { membershipAccepted, membershipFeedback } from '@/lib/membershipDelivery';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -91,7 +92,7 @@ export function useFollowUpEmail() {
 
   const sendEmails = useMutation({
     mutationFn: async (members: Member[]) => {
-      const results = [];
+      const results: boolean[] = [];
       for (const member of members) {
         const html = generateHtmlForMember(member);
         
@@ -103,37 +104,16 @@ export function useFollowUpEmail() {
           },
         });
         
-        if (error) {
-          results.push({ email: member.email, success: false, error: error.message });
-        } else {
-          results.push({ email: member.email, success: true, ...data });
-        }
+        results.push(!error && membershipAccepted(data));
       }
-      
       return results;
     },
-    onSuccess: (results) => {
-      const successful = results.filter(r => r.success).length;
-      const failed = results.filter(r => !r.success).length;
-      
-      if (failed === 0) {
-        toast({ 
-          title: 'Oppfølgings-e-post sendt!', 
-          description: `${successful} e-post${successful > 1 ? 'er' : ''} ble sendt.` 
-        });
-      } else {
-        toast({ 
-          title: 'Delvis sendt', 
-          description: `${successful} sendt, ${failed} feilet.`,
-          variant: 'destructive'
-        });
-      }
-    },
-    onError: (error) => {
-      toast({ 
-        title: 'Feil ved sending', 
-        description: error.message, 
-        variant: 'destructive' 
+    onSuccess: (results) => { toast(membershipFeedback(results)); },
+    onError: () => {
+      toast({
+        title: 'Utsendingen kunne ikke bekreftes',
+        description: 'Sjekk e-postloggen før du sender på nytt.',
+        variant: 'destructive',
       });
     },
   });

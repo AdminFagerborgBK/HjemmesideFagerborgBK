@@ -1,3 +1,4 @@
+import { mailReceipt } from '../_shared/mailReceipt.ts';
 import { cloudflareText } from '../_shared/cloudflareText.mjs';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
@@ -285,7 +286,7 @@ Returner KUN HTML-koden for innholdet, ingen markdown-formatering rundt.`;
           if (notification.status !== 429) break;
           await wait(2000 * (attempt + 1));
         }
-        if (!notification?.ok) console.error(`Adminvarsel feilet [${notification?.status}]`);
+        if (!notification || (await mailReceipt(notification)).state !== "accepted") console.error(`Adminvarsel ikke bekreftet [${notification?.status}]`);
       } catch {
         console.error("Adminvarsel kunne ikke sendes");
       }

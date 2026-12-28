@@ -47,6 +47,10 @@ declare global {
 const Membership = () => {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mailAccepted, setMailAccepted] = useState(false);
+  const mailHint = mailAccepted
+    ? 'Sjekk innboksen og søppelposten for registreringslenken til Spond.'
+    : 'Hvis du mangler registreringslenken til Spond, ta kontakt med klubben. Du trenger ikke melde deg inn på nytt.';
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [turnstileToken, setTurnstileToken] = useState<string>('');
@@ -213,6 +217,7 @@ const Membership = () => {
         // ignore
       }
 
+      setMailAccepted(res.ok && body?.mailAccepted === true);
       if (body?.status === 'exists') {
         setSearchParams({ status: 'exists' });
         toast({ title: 'Du finnes allerede', description: 'Logg inn på spillerportalen for å fortsette.' });
@@ -288,14 +293,14 @@ const Membership = () => {
                   <div className="text-center py-12">
                     <CheckCircle className="w-16 h-16 text-primary mx-auto mb-4" />
                     <h3 className="text-xl font-bold mb-2">Takk – vi godkjenner deg snart</h3>
-                    <p className="text-muted-foreground mb-4">Du vil motta en e-post med lenke til registrering i Spond. Medlemskapet ditt registreres hos Norges idrettsforbund (NIF) gjennom Spond.</p>
+                    <p className="text-muted-foreground mb-4">{mailHint} Medlemskapet ditt registreres hos Norges idrettsforbund (NIF) gjennom Spond.</p>
                     <p className="text-muted-foreground text-sm">Velg «Støttemedlem» som medlemskategori når du registrerer deg.</p>
                   </div>
                 ) : view === 'exists' ? (
                   <div className="text-center py-12">
                     <AlertTriangle className="w-16 h-16 text-primary mx-auto mb-4" />
                     <h3 className="text-xl font-bold mb-2">Du er allerede registrert</h3>
-                    <p className="text-muted-foreground mb-4">Vi har sendt deg en e-post med lenke til registrering i Spond. Medlemskapet ditt registreres hos Norges idrettsforbund (NIF) gjennom Spond.</p>
+                    <p className="text-muted-foreground mb-4">{mailHint} Medlemskapet ditt registreres hos Norges idrettsforbund (NIF) gjennom Spond.</p>
                     <p className="text-muted-foreground text-sm mb-6">Velg «Støttemedlem» som medlemskategori når du registrerer deg.</p>
                     <Button asChild className="w-full">
                       <a href="https://spiller.fagerborgbk.no" target="_blank" rel="noopener noreferrer">

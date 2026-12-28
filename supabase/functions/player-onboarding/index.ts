@@ -1,3 +1,4 @@
+import { mailReceipt } from '../_shared/mailReceipt.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3.25.76';
@@ -196,8 +197,12 @@ Deno.serve(async(req)=>{
       const link=`https://fagerborgbk.no/spillerinnmelding#invitasjon=${token}`;
       try{
         const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':`player-welcome-${id}`},body:JSON.stringify({from:'Fagerborg BK <post@support.fagerborgbk.no>',to:[test?'hamza_2301@hotmail.com':player.email],subject:test?`TEST – Spillerinnmelding ${doc.season} (uavklart utkast)`:`Velkommen til Fagerborg BK – spillerinnmelding ${doc.season}`,html:welcomeHtml(player.full_name,link,inv.snapshot,test),attachments:[{filename:`spilleravtale-${doc.version}.pdf`,content:btoa(binary)}]})});
-        const result=await response.json();
-        if(!response.ok){check(await db.from('player_invitations').update({email_state:'failed',email_error:`E-postleverandør avviste utsending (${response.status})`}).eq('id',id));return json({error:'E-postleverandør avviste utsending',status:response.status},502);}
+        const result = await mailReceipt(response);
+        if (result.state === 'refused') {
+          check(await db.from('player_invitations').update({email_state:'failed',email_error:`E-postleverandør avviste utsending (${response.status})`}).eq('id',id));
+          return json({error:'E-postleverandør avviste utsending',status:response.status},502);
+        }
+        if (result.state !== 'accepted') throw new Error('Mangler sikker kvittering');
         check(await db.from('player_invitations').update({email_state:'sent',email_sent_at:new Date().toISOString(),email_id:result.id,email_error:null}).eq('id',id));
         await event(player.id,test?'test_welcome_sent':'welcome_sent',{email_id:result.id,invitation_id:id});return json({success:true,email_id:result.id});
       }catch{await db.from('player_invitations').update({email_state:'uncertain',email_error:'Uavklart levering; kontroller før ny utsending'}).eq('id',id);return json({error:'Leveringsstatus er uavklart. Kontroller før ny utsending.'},502);}

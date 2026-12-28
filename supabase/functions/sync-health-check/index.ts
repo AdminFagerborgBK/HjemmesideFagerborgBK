@@ -1,3 +1,4 @@
+import { mailReceipt } from '../_shared/mailReceipt.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { requireAdminOrSecret } from "../_shared/adminAuth.ts";
 
@@ -94,8 +95,8 @@ Deno.serve(async (req) => {
         html,
       }),
     });
-    emailSent = res.ok;
-    if (res.ok) {
+    emailSent = (await mailReceipt(res)).state === 'accepted';
+    if (emailSent) {
       const iso = new Date().toISOString();
       await supabase.from("sync_status").upsert({
         job_key: "_health_alert",

@@ -51,16 +51,20 @@ const AdminUsers = () => {
     if (!newEmail.trim()) return;
 
     try {
-      await addUser.mutateAsync({ 
+      const result = await addUser.mutateAsync({
         email: newEmail.trim(), 
         role: newRole,
         adminRoleId: newRole === 'site_admin' ? newAdminRoleId : undefined
       });
       setNewEmail('');
       setNewAdminRoleId('');
-      toast({ 
-        title: 'Bruker lagt til', 
-        description: `${newEmail} har fått ${newRole}-tilgang. En e-post er sendt for å sette passord.` 
+      toast({
+        title: 'Bruker lagt til',
+        description: result?.recovery === 'requested'
+          ? 'Innloggingstjenesten har mottatt forespørselen om passordlenke.'
+          : result?.recovery === 'not_needed'
+            ? 'Kontoen finnes allerede. Brukeren beholder passordet sitt.'
+            : 'E-post er ikke bekreftet. Kontroller loggen før du eventuelt ber om en ny passordlenke.',
       });
     } catch {
       // Error handled in hook
@@ -118,7 +122,7 @@ const AdminUsers = () => {
               Legg til admin-bruker
             </CardTitle>
             <CardDescription>
-              Legg til en bruker som admin. Hvis brukeren ikke finnes, blir de opprettet og får en e-post for å sette passord.
+              Legg til en bruker som admin. For nye kontoer ber vi innloggingstjenesten sende en passordlenke.
             </CardDescription>
           </CardHeader>
           <CardContent>

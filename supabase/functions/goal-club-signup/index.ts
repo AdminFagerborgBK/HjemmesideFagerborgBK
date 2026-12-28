@@ -1,3 +1,4 @@
+import { requireMailReceipt } from '../_shared/mailReceipt.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { z } from 'npm:zod@3.25.76';
 import { readSportsSeason } from '../_shared/sportsSeason.ts';
@@ -43,7 +44,7 @@ Deno.serve(async (req) => {
       .single();
 
     if (error) {
-      console.error('Insert error:', error);
+      console.error('Goal club insert failed');
       return new Response(JSON.stringify({ error: 'Failed to register' }), {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
           </div>
         `;
 
-        await fetch('https://api.resend.com/emails', {
+        const response = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${resendApiKey}`,
@@ -94,9 +95,9 @@ Deno.serve(async (req) => {
             html: adminHtml,
           }),
         });
-        console.log('Admin notification sent');
-      } catch (emailError) {
-        console.error('Admin email failed:', emailError);
+        await requireMailReceipt(response);
+      } catch {
+        console.error('Admin email not confirmed');
       }
 
       // 2. Confirmation email to the member
@@ -135,7 +136,7 @@ Deno.serve(async (req) => {
           </div>
         `;
 
-        await fetch('https://api.resend.com/emails', {
+        const response = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${resendApiKey}`,
@@ -148,9 +149,9 @@ Deno.serve(async (req) => {
             html: confirmationHtml,
           }),
         });
-        console.log('Confirmation email sent to', email);
-      } catch (emailError) {
-        console.error('Confirmation email failed:', emailError);
+        await requireMailReceipt(response);
+      } catch {
+        console.error('Confirmation email not confirmed');
       }
     }
 
@@ -159,7 +160,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
-    console.error('Error:', error);
+    console.error('Goal club registration failed');
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: error instanceof z.ZodError ? 400 : 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

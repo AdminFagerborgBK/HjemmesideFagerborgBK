@@ -1,3 +1,4 @@
+import { requestAdminRecovery } from '../_shared/adminRecovery.ts'
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 
@@ -118,6 +119,12 @@ serve(async (req) => {
       )
     }
 
+    const sendRecovery = (address: string) => requestAdminRecovery(
+      address,
+      Deno.env.get('SITE_URL'),
+      (to, options) => supabaseAdmin.auth.resetPasswordForEmail(to, options),
+    )
+
     if (action === 'add') {
       if (!email || !role) {
         return new Response(
@@ -132,6 +139,7 @@ serve(async (req) => {
 
       let targetUser = authUsers.users.find(u => u.email === email)
       
+      const isNewUser = !targetUser
       // If user doesn't exist, create an invited user
       if (!targetUser) {
         const tempPassword = crypto.randomUUID()
@@ -149,20 +157,6 @@ serve(async (req) => {
         }
         
         targetUser = newUser.user
-        
-        // Send password reset email so user can set their own password
-        const baseUrl = Deno.env.get('SITE_URL') || 'https://fagerborgbk.no'
-        const { error: resetError } = await supabaseAdmin.auth.admin.generateLink({
-          type: 'recovery',
-          email,
-          options: {
-            redirectTo: `${baseUrl}/auth?type=recovery`,
-          }
-        })
-        
-        if (resetError) {
-          console.error('Could not generate reset link:', resetError)
-        }
       }
 
       // Add the role
@@ -192,8 +186,11 @@ serve(async (req) => {
         payload: { email, role, admin_role_id: adminRoleId, added_by: user.id }
       })
 
+      // Only request a reset for a new account, once the role exists. A
+      // mail failure must not make the administrator repeat the role change.
+      const recovery = isNewUser ? await sendRecovery(targetUser.email || email) : 'not_needed'
       return new Response(
-        JSON.stringify({ data: { ...data, email } }),
+        JSON.stringify({ data: { ...data, email, recovery } }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
@@ -257,14 +254,12 @@ serve(async (req) => {
         )
       }
 
-      const baseUrl = Deno.env.get('SITE_URL') || 'https://fagerborgbk.no'
-      
-      const { error: resetError } = await supabaseAdmin.auth.resetPasswordForEmail(email, {
-        redirectTo: `${baseUrl}/auth?type=recovery`,
-      })
-
-      if (resetError) throw resetError
-
+      if (await sendRecovery(email) !== 'requested') {
+        return new Response(
+          JSON.stringify({ error: 'Kunne ikke bekrefte forespørselen om passordlenke.' }),
+          { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
       return new Response(
         JSON.stringify({ success: true }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

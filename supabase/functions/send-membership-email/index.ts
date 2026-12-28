@@ -1,3 +1,4 @@
+import { sendMembershipBatch } from '../_shared/membershipDelivery.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { Resend } from 'npm:resend@4.0.0';
 
@@ -66,47 +67,20 @@ Deno.serve(async (req) => {
       });
     }
 
-    console.log(`Sending email to ${to.length} recipient(s): ${to.join(', ')}`);
+    const result = await sendMembershipBatch(to, recipient => resend.emails.send({
+      from: 'Fagerborg BK <post@support.fagerborgbk.no>',
+      to: [recipient],
+      subject,
+      html,
+    }));
 
-    // Send to each recipient individually for better deliverability
-    const results = [];
-    for (const recipient of to) {
-      try {
-        const { data, error } = await resend.emails.send({
-          from: 'Fagerborg BK <post@support.fagerborgbk.no>',
-          to: [recipient],
-          subject,
-          html,
-        });
-
-        if (error) {
-          console.error(`Failed to send to ${recipient}:`, error);
-          results.push({ email: recipient, success: false, error: error.message });
-        } else {
-          console.log(`Successfully sent to ${recipient}:`, data);
-          results.push({ email: recipient, success: true, id: data?.id });
-        }
-      } catch (err) {
-        console.error(`Exception sending to ${recipient}:`, err);
-        results.push({ email: recipient, success: false, error: String(err) });
-      }
-    }
-
-    const successful = results.filter(r => r.success).length;
-    const failed = results.filter(r => !r.success).length;
-
-    return new Response(JSON.stringify({ 
-      success: true, 
-      sent: successful,
-      failed,
-      results 
-    }), {
+    return new Response(JSON.stringify(result), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
 
-  } catch (error) {
-    console.error('Error sending email:', error);
+  } catch {
+    console.error('Membership email operation failed');
     return new Response(JSON.stringify({ error: 'Failed to send email' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
